@@ -12,7 +12,7 @@ function setBusy(text){
 }
 async function api(route){
  const scene=parseWorld(w);
- await new Promise(done=>requestAnimationFrame(()=>setTimeout(done,0)));
+ await new Promise(done=>{let fired=false;const go=()=>{if(!fired){fired=true;done()}};requestAnimationFrame(go);setTimeout(go,60)});
  return route==='plan'?plan(scene):execute(scene)
 }
 function fail(e){
@@ -125,6 +125,6 @@ $('save').onclick=()=>{
 };
 try{
  stage=makeStage($('stage'));requestAnimationFrame(tick);
- setBusy('正在加载 MuJoCo WebAssembly…');
- initPhysics().then(compute).catch(fail)
+ setBusy('正在加载物理引擎…');
+ initPhysics(q=>setBusy(q<1?'正在下载物理引擎 '+Math.round(q*100)+'%':'正在启动物理引擎…')).then(compute).catch(fail)
 }catch(e){console.error(e);setText('busy','无法启动三维视图。请启用浏览器 WebGL 2，或用 Chrome 打开。')}

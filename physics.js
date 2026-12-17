@@ -19,8 +19,39 @@ const PLANS = {
 
 let mujoco = null;
 
-export async function initPhysics() {
-  if (!mujoco) mujoco = await loadMujoco({ locateFile: (p) => new URL('./lib/' + p, import.meta.url).href });
+// 自行下载 wasm 以便显示进度；失败时退回模块内置的加载方式。
+async function fetchEngine(onProgress) {
+  try {
+    const res = await fetch(new URL('./lib/mujoco.wasm', import.meta.url));
+    if (!res.ok) throw new Error(res.status + '');
+    const total = Number(res.headers.get('content-length')) || 0;
+    if (res.body && total && onProgress) {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let got = 0, read;
+      while (!(read = await reader.read()).done) {
+        chunks.push(read.value);
+        got += read.value.length;
+        onProgress(Math.min(1, got / total));
+      }
+      const binary = new Uint8Array(got);
+      let off = 0;
+      for (const c of chunks) { binary.set(c, off); off += c.length; }
+      return binary;
+    }
+    return new Uint8Array(await res.arrayBuffer());
+  } catch (e) {
+    console.warn('物理引擎下载失败，改用模块内置加载', e);
+    return null;
+  }
+}
+
+export async function initPhysics(onProgress) {
+  if (mujoco) return mujoco;
+  const binary = await fetchEngine(onProgress);
+  mujoco = await loadMujoco(binary
+    ? { wasmBinary: binary }
+    : { locateFile: (p) => new URL('./lib/' + p, import.meta.url).href });
   return mujoco;
 }
 
